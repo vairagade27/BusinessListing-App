@@ -17,37 +17,52 @@ import java.util.Set;
 @Service
 public class JwtProvider {
 
-    // Create secret key from constant
-    private final SecretKey key = Keys.hmacShaKeyFor(JWT_CONSTANT.SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+    private final SecretKey key =
+            Keys.hmacShaKeyFor(JWT_CONSTANT.SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+
+    private static final long EXPIRATION_TIME = 24 * 60 * 60 * 1000; // 24 hours
+
+    // ================= TOKEN GENERATION =================
 
     public String generateToken(Authentication auth) {
-        Collection<? extends GrantedAuthority> authorities = auth.getAuthorities();
-        String roles = populateAuthorities(authorities);
 
-        // Token expiration: 1 day
-        Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + 86400000); // 24 hours
+        String roles = populateAuthorities(auth.getAuthorities());
 
         return Jwts.builder()
                 .setSubject(auth.getName())
-                .setIssuedAt(now)
-                .setExpiration(expiryDate)
                 .claim("email", auth.getName())
                 .claim("authorities", roles)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
                 .signWith(key)
                 .compact();
     }
 
-    public String getEmailFromJwtToken(String jwt) {
-        jwt = jwt.substring(7); // Remove "Bearer " prefix if present
+    // ================= TOKEN VALIDATION =================
+
+    public String getEmailFromJwtToken(String authHeader) {
+
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return null;
+        }
+
+        String jwt = authHeader.substring(7).trim();
+
+        // JWT must contain 3 parts
+        if (jwt.isEmpty() || jwt.split("\\.").length != 3) {
+            return null;
+        }
+
         Claims claims = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .build()
                 .parseClaimsJws(jwt)
                 .getBody();
 
-        return String.valueOf(claims.get("email"));
+        return claims.get("email", String.class);
     }
+
+    // ================= ROLES =================
 
     private String populateAuthorities(Collection<? extends GrantedAuthority> authorities) {
         Set<String> authSet = new HashSet<>();
@@ -55,6 +70,5 @@ public class JwtProvider {
             authSet.add(authority.getAuthority());
         }
         return String.join(",", authSet);
-
     }
 }
