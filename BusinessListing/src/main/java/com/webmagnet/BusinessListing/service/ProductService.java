@@ -3,7 +3,8 @@ package com.webmagnet.BusinessListing.service;
 import com.webmagnet.BusinessListing.exceptions.ProductException;
 import com.webmagnet.BusinessListing.model.Product;
 import com.webmagnet.BusinessListing.model.Seller;
-import com.webmagnet.BusinessListing.response.CreateProductRequest;
+import com.webmagnet.BusinessListing.request.CreateProductRequest;
+import com.webmagnet.BusinessListing.response.ProductResponse;
 import org.springframework.data.domain.Page;
 
 import java.util.List;
@@ -31,4 +32,5 @@ public interface ProductService {
                                  Integer pageNumber,
                                  Integer pageSize);
     List<Product> getProductBySellerId(Long sellerId);
+    List<ProductResponse> getProductsByCategory(Long categoryId);
 }

@@ -2,6 +2,7 @@ package com.webmagnet.BusinessListing.controller;
 
 import com.webmagnet.BusinessListing.exceptions.ProductException;
 import com.webmagnet.BusinessListing.model.Product;
+import com.webmagnet.BusinessListing.response.ProductResponse;
 import com.webmagnet.BusinessListing.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -30,6 +31,12 @@ public class ProductController {
         return new ResponseEntity<>(products, HttpStatus.OK);
     }
 
+    @GetMapping("/list")
+    public ResponseEntity<List<ProductResponse>> getProductsByCategory(
+            @RequestParam("category") Long categoryId) {
+        List<ProductResponse> products = productService.getProductsByCategory(categoryId);
+        return ResponseEntity.ok(products);
+    }
     @GetMapping
     public ResponseEntity<Page<Product>> getAllProducts(@RequestParam(required = false) String category,
                                                         @RequestParam(required = false) String brand,

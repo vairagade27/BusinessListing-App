@@ -7,7 +7,6 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -30,32 +29,60 @@ public class JwtTokenValidator extends OncePerRequestFilter {
                                     FilterChain filterChain)
             throws ServletException, IOException {
 
-        String jwt = request.getHeader("Authorization");
+        String authHeader = request.getHeader(JWT_CONSTANT.JWT_HEADER);
 
-        if (jwt != null && jwt.startsWith("Bearer ")) {
-            jwt = jwt.substring(7);
-            try {
-                SecretKey key = Keys.hmacShaKeyFor(JWT_CONSTANT.SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+        // 1️⃣ No Authorization header → skip
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
-                Claims claims = Jwts.parserBuilder()
-                        .setSigningKey(key)
-                        .build()
-                        .parseClaimsJws(jwt)
-                        .getBody();
+        String jwt = authHeader.substring(7).trim();
 
-                String email = String.valueOf(claims.get("email"));
-                String authorities = String.valueOf(claims.get("authorities"));
+        // 2️⃣ Invalid JWT format → skip
+        if (jwt.isEmpty() || jwt.split("\\.").length != 3) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
-                List<GrantedAuthority> auth = AuthorityUtils.commaSeparatedStringToAuthorityList(authorities);
+        try {
+            SecretKey key = Keys.hmacShaKeyFor(
+                    JWT_CONSTANT.SECRET_KEY.getBytes(StandardCharsets.UTF_8)
+            );
 
-                Authentication authentication = new UsernamePasswordAuthenticationToken(email, null, auth);
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+            Claims claims = Jwts.parserBuilder()
+                    .setSigningKey(key)
+                    .build()
+                    .parseClaimsJws(jwt)
+                    .getBody();
 
-            } catch (Exception e) {
-                throw new BadCredentialsException("Invalid JWT Token...");
-            }
+            String email = claims.get("email", String.class);
+            String authorities = claims.get("authorities", String.class);
+
+            List<GrantedAuthority> auth =
+                    AuthorityUtils.commaSeparatedStringToAuthorityList(
+                            authorities != null ? authorities : ""
+                    );
+
+            Authentication authentication =
+                    new UsernamePasswordAuthenticationToken(email, null, auth);
+
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        } catch (Exception ex) {
+            // ❗ DO NOT throw exception
+            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    // 3️⃣ Skip JWT filter for public APIs
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path.startsWith("/auth/")
+                || path.startsWith("/login")
+                || path.startsWith("/register");
     }
 }

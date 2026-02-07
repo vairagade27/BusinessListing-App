@@ -1,3 +1,4 @@
+
 package com.webmagnet.BusinessListing.model;
 
 import jakarta.persistence.*;
@@ -19,15 +20,15 @@ public class Category {
 
     private String name;
 
-   @NotNull
+    @NotNull
     @Column(unique = true)
     private String categoryId;
 
 
-   @ManyToOne
+    @ManyToOne
     private Category  parentCategory;
 
-   @NotNull
+    @NotNull
     private Integer level;
 
 }

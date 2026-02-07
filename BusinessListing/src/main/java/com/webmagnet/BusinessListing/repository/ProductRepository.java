@@ -10,6 +10,8 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
 
     List<Product> findBySellerId(Long id);
 
+    List<Product> findByCategory_Id(Long categoryId);
+
     // 🔹 Removed "description" from here (CLOB issue)
     // Description search will be handled in Specification inside service
 }

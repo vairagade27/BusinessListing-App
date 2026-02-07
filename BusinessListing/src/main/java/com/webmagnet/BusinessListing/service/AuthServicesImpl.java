@@ -22,12 +22,12 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class AuthServicesImpl implements AuthServices {
@@ -41,36 +41,33 @@ public class AuthServicesImpl implements AuthServices {
     private final CustomeUserServiceImpl customeUserService;
     private final SellerRepository sellerRepository;
 
-    private static final String SIGNIN_PREFIX = "signin_";
     private static final String SELLER_PREFIX = "seller_";
+
+    // ✅ Send OTP (for user or seller)
     @Override
     public void sentLoginOtp(String email, USER_ROLE role) throws Exception {
-        String SIGNING_PREFIX = "signing_"; // include underscore
-
-        // ✅ Strip "signing_" only if present
-        if (email.startsWith(SIGNING_PREFIX)) {
-            email = email.substring(SIGNING_PREFIX.length());
+        // Remove accidental prefixes
+        if (email.startsWith(SELLER_PREFIX)) {
+            email = email.substring(SELLER_PREFIX.length());
         }
 
         if (role.equals(USER_ROLE.ROLE_SELLER)) {
-            Seller seller = sellerRepository.findByEmail(email);
-            if (seller == null) {
+            if (sellerRepository.findByEmail(email) == null) {
                 throw new Exception("Seller not exist with provided email");
             }
         } else {
-            User user = userRepository.findByEmail(email);
-            if (user == null) {
+            if (userRepository.findByEmail(email) == null) {
                 throw new Exception("User not exist with provided email");
             }
         }
 
-        // Remove old OTP if exists
+        // Remove old OTP
         VerifiactionCode existing = verifiactionCodeRepository.findByEmail(email);
         if (existing != null) {
             verifiactionCodeRepository.delete(existing);
         }
 
-        // Generate and save new OTP
+        // Generate new OTP
         String otp = OtpUtill.genreateOtp();
         VerifiactionCode verifiactionCode = new VerifiactionCode();
         verifiactionCode.setOtp(otp);
@@ -83,6 +80,7 @@ public class AuthServicesImpl implements AuthServices {
         emailService.sendVerficationOtpEmail(email, otp, subject, text);
     }
 
+    // ✅ Signup user
     @Override
     public String createUser(SignupRequest req) throws Exception {
         VerifiactionCode verifiactionCode = verifiactionCodeRepository.findByEmail(req.getEmail());
@@ -119,6 +117,7 @@ public class AuthServicesImpl implements AuthServices {
         return jwtProvider.generateToken(authentication);
     }
 
+    // ✅ Login (delegates to authenticate)
     @Override
     public AuthResponse signing(LoginRequest request) {
         String username = request.getEmail();
@@ -140,25 +139,27 @@ public class AuthServicesImpl implements AuthServices {
         return authResponse;
     }
 
+    // ✅ Single source of truth for OTP validation
     private Authentication authenticate(String username, String otp) {
-        String originalUsername = username;
+        String emailForOtpCheck = username;
 
-        // Handle seller prefix before loading user
+        // If seller_ prefix, strip it for OTP check
         if (username.startsWith(SELLER_PREFIX)) {
-            username = username.substring(SELLER_PREFIX.length());
+            emailForOtpCheck = username.substring(SELLER_PREFIX.length());
         }
 
-        UserDetails userDetails = customeUserService.loadUserByUsername(originalUsername);
+        UserDetails userDetails = customeUserService.loadUserByUsername(username);
         if (userDetails == null) {
             throw new BadCredentialsException("Invalid username");
         }
 
-        // OTP check should use the real email (without seller_ prefix)
-        VerifiactionCode verifiactionCode = verifiactionCodeRepository.findByEmail(username);
+        // OTP check
+        VerifiactionCode verifiactionCode = verifiactionCodeRepository.findByEmail(emailForOtpCheck);
         if (verifiactionCode == null || !verifiactionCode.getOtp().equals(otp)) {
             throw new BadCredentialsException("Wrong OTP");
         }
 
+        // OTP consumed → delete
         verifiactionCodeRepository.delete(verifiactionCode);
 
         return new UsernamePasswordAuthenticationToken(
